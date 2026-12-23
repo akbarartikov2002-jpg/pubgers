@@ -1,0 +1,97 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwnerAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email == 'akbar.artikov2002@gmail.com' && request.auth.token.email_verified == true) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidMenuItem(data) {
+      return data is map &&
+        data.keys().hasAll(['name', 'category', 'price', 'description', 'image', 'ownerId', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['name', 'category', 'price', 'description', 'image', 'ownerId', 'createdAt', 'updatedAt']) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.category in ['Cakes', 'Cheesecakes', 'Pastries', 'Cookies', 'Sweets', 'Drinks & Waters'] &&
+        (data.price is int || data.price is float) && data.price >= 0 && data.price <= 100000000 &&
+        data.description is string && data.description.size() <= 180 &&
+        data.image is string && data.image.size() <= 200000 &&
+        data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMenuSettings(data) {
+      return data is map &&
+        data.keys().hasAll(['seeded', 'ownerId', 'updatedAt']) &&
+        data.keys().hasOnly(['seeded', 'ownerId', 'updatedAt']) &&
+        data.seeded is bool &&
+        data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+        data.updatedAt is timestamp;
+    }
+
+    match /menuItems/{itemId} {
+      allow get: if isValidId(itemId);
+      allow list: if true;
+      allow create: if isOwnerAdmin() &&
+        isValidId(itemId) &&
+        isValidMenuItem(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isOwnerAdmin() &&
+        isValidId(itemId) &&
+        isValidMenuItem(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'price', 'description', 'image', 'updatedAt']);
+      allow delete: if isOwnerAdmin() && isValidId(itemId);
+    }
+
+    match /settings/{settingId} {
+      allow get: if settingId == 'menuMeta';
+      allow list: if false;
+      allow create: if isOwnerAdmin() &&
+        settingId == 'menuMeta' &&
+        isValidMenuSettings(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow update: if isOwnerAdmin() &&
+        settingId == 'menuMeta' &&
+        isValidMenuSettings(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['seeded', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && request.auth.uid == adminId;
+      allow list, create, update, delete: if false;
+    }
+  }
+}

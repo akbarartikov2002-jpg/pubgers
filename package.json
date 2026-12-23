@@ -1,0 +1,16 @@
+{
+  "name": "reyhan-cake",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node server.mjs",
+    "start": "node server.mjs",
+    "build": "node -e \"import('fs').then(fs=>{fs.mkdirSync('dist',{recursive:true});fs.copyFileSync('index.html','dist/index.html');console.log('Built dist/index.html');})\"",
+    "lint": "node -e \"import('fs').then(fs=>{const h=fs.readFileSync('index.html','utf8');if(!h.includes('Reyhan Cake'))process.exit(1);console.log('Lint passed');})\" && node --check server.mjs"
+  },
+  "devDependencies": {
+    "@firebase/eslint-plugin-security-rules": "^0.0.2",
+    "eslint": "^10.17.0"
+  }
+}
